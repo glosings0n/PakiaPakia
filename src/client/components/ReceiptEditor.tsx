@@ -18,6 +18,7 @@ import {
 import type { ItemId } from '../../shared/types';
 import { DIFFICULTY_LABELS, GRID_CELLS } from '../../shared/types';
 import { ApiFailure, postJson } from '../utils/api';
+import { journey } from '../utils/journey';
 import { sfx } from '../utils/sound';
 import { Icon, ItemArt, TagBadges } from './Art';
 
@@ -125,6 +126,7 @@ export const ReceiptEditor = ({ onClose, onSubmitted }: Props) => {
         note,
       });
       if (response.ok) {
+        journey.action('receipt', response.difficulty);
         sfx.win();
         setDone(true);
         onSubmitted();

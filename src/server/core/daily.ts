@@ -13,7 +13,46 @@ import {
   savePostData,
   setDayPostId,
   setDayPuzzle,
+  setShareThread,
 } from '../redis';
+
+type PostFlair = {
+  text: string;
+  backgroundColor: `#${string}`;
+  textColor: 'light' | 'dark';
+};
+
+const POST_FLAIRS = {
+  community: {
+    text: 'Customer of the Day',
+    backgroundColor: '#d9452b',
+    textColor: 'light',
+  },
+  house: { text: 'House receipt', backgroundColor: '#c49a69', textColor: 'dark' },
+} satisfies Record<string, PostFlair>;
+
+/**
+ * The subreddit's post flair template for this flair, created on first use.
+ * Free-text flair without a template does not show on new Reddit, and each
+ * subreddit that installs the app starts without ours.
+ */
+const postFlairTemplate = async (
+  subredditName: string,
+  flair: PostFlair
+): Promise<string> => {
+  const templates = await reddit.getPostFlairTemplates(subredditName);
+  const existing = templates.find((t) => t.text === flair.text);
+  if (existing) return existing.id;
+  const created = await reddit.createPostFlairTemplate({
+    subredditName,
+    text: flair.text,
+    backgroundColor: flair.backgroundColor,
+    textColor: flair.textColor,
+    modOnly: true,
+    allowableContent: 'text',
+  });
+  return created.id;
+};
 
 /**
  * Today's receipt: the community's most voted receipt if there is one,
@@ -65,7 +104,51 @@ const requestText = (puzzle: Puzzle): string =>
     ? `\n\nSpecial request: ${describeRequest(puzzle.request)}${puzzle.note ? ` "${puzzle.note}"` : ''}`
     : '';
 
-/** Creates the interactive post for a day and announces the customer in a sticky comment. */
+/**
+ * The app's pinned comment on a daily post. It announces the customer, and every
+ * "Share my time" comment is posted as a reply to it, never at the top level
+ * (Reddit's rule for comments an app writes automatically).
+ */
+export const pinShareThread = async (
+  postId: `t3_${string}`,
+  data: DailyPostData
+): Promise<`t1_${string}` | null> => {
+  const { puzzle } = data;
+  const intro = puzzle.author
+    ? `**Today's customer is u/${puzzle.author}**, voted in by yesterday's baggers. Thank them for "${puzzle.title}"!`
+    : `**Today's receipt: "${puzzle.title}"** from the house kitchen.`;
+  try {
+    const comment = await reddit.submitComment({
+      id: postId,
+      text: `${intro}${requestText(puzzle)}
+
+Shared times land as replies to this comment. Keep it spoiler-free: no bag layouts. Want your own groceries to be tomorrow's puzzle? Solve today's bag, then tap **Write tomorrow's receipt**.`,
+      runAs: 'APP',
+    });
+    await comment.distinguish(true);
+    await setShareThread(postId, comment.id);
+    return comment.id;
+  } catch (error) {
+    console.error('Could not post the pinned intro comment', error);
+    return null;
+  }
+};
+
+/** Tells a community receipt apart from the house kitchen's at a glance in the feed. */
+const flairDailyPost = async (postId: `t3_${string}`, puzzle: Puzzle) => {
+  try {
+    const flair = puzzle.author ? POST_FLAIRS.community : POST_FLAIRS.house;
+    await reddit.setPostFlair({
+      subredditName: context.subredditName,
+      postId,
+      flairTemplateId: await postFlairTemplate(context.subredditName, flair),
+    });
+  } catch (error) {
+    console.error('Could not set the post flair', error);
+  }
+};
+
+/** Creates the interactive post for a day and announces the customer in a pinned comment. */
 export const createDailyPost = async (
   day: string = dayKey()
 ): Promise<{ id: string; url: string; elected: boolean }> => {
@@ -82,19 +165,8 @@ export const createDailyPost = async (
   });
   await Promise.all([savePostData(post.id, data), setDayPostId(day, post.id)]);
 
-  const intro = puzzle.author
-    ? `**Today's customer is u/${puzzle.author}**, voted in by yesterday's baggers. Thank them for "${puzzle.title}"!`
-    : `**Today's receipt: "${puzzle.title}"** from the house kitchen.`;
-  try {
-    const comment = await reddit.submitComment({
-      id: post.id,
-      text: `${intro}${requestText(puzzle)}\n\nPost your time below, but keep it spoiler-free: no bag layouts. Want your own groceries to be tomorrow's puzzle? Solve today's bag, then tap **Write a receipt**.`,
-      runAs: 'APP',
-    });
-    await comment.distinguish(true);
-  } catch (error) {
-    console.error('Could not post the sticky intro comment', error);
-  }
+  await pinShareThread(post.id, data);
+  await flairDailyPost(post.id, puzzle);
 
   if (puzzle.author && elected) {
     try {

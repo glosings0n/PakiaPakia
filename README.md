@@ -59,7 +59,9 @@ Other community touches:
 
 - Streak flair (`N-day bagger`) from a 2-day streak.
 - Community reveal: right after solving, the result card says how unusual your bag is ("Only 17% packed it like you") and names your rarest choice ("Only 8% put the milk where you did"). Percentages count the other solvers of the day; the reveal stays hidden while you are the only one.
-- "Share my time" posts a comment as the player, with time, moves and the reveal line.
+- "Share my time" posts a comment as the player, with time, moves and the reveal line. It asks Reddit for the player's permission first, and the comment is always a reply under the app's pinned comment on the post, never a top-level comment (Reddit's rule for comments an app writes automatically).
+- "Join" subscribes the player to the subreddit. When Reddit refuses to do it for the player, it opens the subreddit page so they can tap Reddit's own Join button.
+- Each daily post gets a flair: "Customer of the Day" for a community receipt, "House receipt" otherwise. The app creates both as mod-only post flair templates the first time it posts in a subreddit (post flair must be enabled there).
 - Hivemind: the most common item in each cell, across everyone who solved today.
 - Same bag: how many players packed exactly the same bag as you.
 - Top baggers: today's leaderboard, ranked by time, then moves.
@@ -91,6 +93,7 @@ tests/       node:test suite for the shared logic
 
 - Entry points (`devvit.json`): `default` is the inline splash card in the feed, `game` is the expanded game view.
 - The server validates every solve with the same rule engine as the client, and clamps the reported time against server-side timestamps.
+- Devvit Journeys (`src/client/utils/journey.ts`): the game reports when it is ready, the share of the receipt in the bag, the solve (time as score) and community actions (vote, receipt, share, join). This feeds the Reddit Games tab (completed, streak) and the app's Analytics tab. Devvit's Express telemetry router answers `/api/telemetry/*` next to the Hono app in `src/server/index.ts`. Telemetry never blocks the game.
 - Storage is Devvit Redis only. There are no external network calls: fonts and icons are bundled.
 - Moderator menu: "Pakia Pakia!: post today's bag" and "Pakia Pakia!: review community receipts".
 - Scheduler: `daily-post` runs at 00:00 UTC, elects the receipt and creates the post.

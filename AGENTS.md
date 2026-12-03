@@ -49,6 +49,8 @@ Players who solved can vote for one pending community receipt per day (vote can 
 - Also done: conflict animations (sag, squash and crack, melt, tip), difficulty recalibration with holiday puzzles for the judging window.
 - Also done: 3-step first-puzzle tutorial in the status line (`TUTORIAL_KEY` in `App.tsx`, ends after a fixed conflict or 4 packed items).
 - Also done: community reveal on the result card and in the shared comment (`src/shared/reveal.ts`; spot counts in the `spots:<day>` hash, one field per item and exact cells). Dev menu: "Add 12 solves from other players".
+- Also done (after Reddit's Dec 2, 2026 live session, which stresses community first, polish, asynchronous play and Journeys): Devvit Journeys telemetry (`src/client/utils/journey.ts`, Express router mounted in `src/server/index.ts`, `journeys` permission), shared times posted as replies under the app's pinned comment (`post:<id>:thread`), post flair "Customer of the Day" or "House receipt" (mod-only templates the app creates itself), consent through `canRunAsUser` before share and join, Join falls back to the subreddit page. Devvit is on 0.15.6.
+- Comments the app writes automatically must never be top-level: reply under the pinned comment.
 - Winning plan, still to do: the Reddit playtest, demo video and Devpost text.
 - Name: the game was first called "Bagged!" and is now "Pakia Pakia!" (Swahili for "pack, pack!"). The local folder may still be named `Bagged`.
 - Next: playtest on Reddit (`npm run login`, then `npm run dev` on the test subreddit, then the moderator menu "Pakia Pakia!: post today's bag"), check the splash card and the game in the real Reddit apps (desktop, iOS, Android), fix what shows up, then `npm run deploy`.

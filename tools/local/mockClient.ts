@@ -42,6 +42,9 @@ export const showToast = (toast: string | { text: string }) => {
   window.setTimeout(() => el.remove(), 2600);
 };
 
+/** Locally the player always allows the app to comment and join for them. */
+export const canRunAsUser = async (_event: Event) => true;
+
 export const navigateTo = (url: string) => {
   window.open(url, '_blank');
 };

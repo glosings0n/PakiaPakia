@@ -22,8 +22,9 @@ type Props = {
   shareState: 'idle' | 'busy' | 'done';
   joinState: 'idle' | 'busy' | 'done';
   voting: string | null;
-  onShare: () => void;
-  onJoin: () => void;
+  /** The click event: Reddit only asks for consent on a real tap. */
+  onShare: (event: Event) => void;
+  onJoin: (event: Event) => void;
   onVote: (id: string) => void;
   onWrite: () => void;
   onLogin: () => void;
@@ -329,7 +330,7 @@ export const ResultCard = (props: Props) => {
               <button
                 type="button"
                 className={`big-btn${result.shared || props.shareState === 'done' ? ' done' : ''}`}
-                onClick={props.onShare}
+                onClick={(e) => props.onShare(e.nativeEvent)}
                 disabled={result.shared || props.shareState !== 'idle'}
               >
                 {result.shared || props.shareState === 'done' ? (
@@ -346,7 +347,7 @@ export const ResultCard = (props: Props) => {
               <button
                 type="button"
                 className="big-btn secondary"
-                onClick={props.onJoin}
+                onClick={(e) => props.onJoin(e.nativeEvent)}
                 disabled={props.joinState !== 'idle'}
               >
                 {props.joinState === 'done'

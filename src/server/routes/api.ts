@@ -17,7 +17,7 @@ import { checkReceipt } from '../../shared/receipts';
 import type { DailyPostData, Placement } from '../../shared/types';
 import { revealFor } from '../../shared/reveal';
 import { bagSignature, buildBag, evaluate } from '../../shared/validator';
-import { postUrl, resolveCurrentPost } from '../core/daily';
+import { pinShareThread, postUrl, resolveCurrentPost } from '../core/daily';
 import {
   addReceipt,
   castVote,
@@ -29,6 +29,7 @@ import {
   getOpened,
   getRank,
   getReceipt,
+  getShareThread,
   getSolve,
   getUser,
   getVote,
@@ -246,6 +247,12 @@ api.post('/solve', async (c) => {
   return c.json<GameResult>(await buildResult(data, userId, stored));
 });
 
+/** Reddit refused to act as the player: consent missing or revoked. */
+const missingConsent = (error: unknown): boolean =>
+  /permission not granted|refresh token (does not exist|not found)|not allowed to run as user/i.test(
+    String(error)
+  );
+
 api.post('/share', async (c) => {
   const userId = context.userId;
   if (!userId) return fail(c, 'Log in to comment', 401);
@@ -274,15 +281,30 @@ api.post('/share', async (c) => {
     streak >= 2 ? `${streak}-day streak` : null,
   ].filter(Boolean);
   try {
+    // Replies under the app's pinned comment, never at the top level.
+    const thread =
+      (await getShareThread(context.postId)) ??
+      (await pinShareThread(context.postId, data));
+    if (!thread) throw new Error('No pinned comment to reply to');
     await reddit.submitComment({
-      id: context.postId,
+      id: thread,
       text: lines.join('\n\n'),
       runAs: 'USER',
     });
     return c.json({ status: 'ok' });
   } catch (error) {
-    console.error('Could not comment as user', error);
     await unmarkShared(data.day, userId);
+    if (missingConsent(error)) {
+      console.warn(
+        'Comment refused: Reddit has no consent to comment as this user'
+      );
+      return fail(
+        c,
+        'Allow Pakia Pakia! to comment for you, then share again',
+        403
+      );
+    }
+    console.error('Could not comment as user', error);
     return fail(c, 'Could not post your comment', 500);
   }
 });
@@ -293,6 +315,13 @@ api.post('/subscribe', async (c) => {
     await reddit.subscribeToCurrentSubreddit();
     return c.json({ status: 'ok' });
   } catch (error) {
+    if (missingConsent(error)) {
+      // Expected while Reddit does not grant SUBSCRIBE_TO_SUBREDDIT: the client opens the subreddit page instead.
+      console.warn(
+        'Join refused by Reddit: sending the player to the subreddit page'
+      );
+      return fail(c, 'Allow Pakia Pakia! to join for you, then try again', 403);
+    }
     console.error('Could not subscribe user', error);
     return fail(c, 'Could not join right now', 500);
   }

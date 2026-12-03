@@ -8,6 +8,7 @@ import {
 } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import {
+  canRunAsUser,
   context,
   navigateTo,
   showLoginPrompt,
@@ -21,6 +22,7 @@ import { houseReceiptFor } from '../shared/puzzles';
 import type { Placement, Puzzle, RuleId } from '../shared/types';
 import { DIFFICULTY_LABELS, GRID_COLS, GRID_ROWS } from '../shared/types';
 import { evaluate, fits } from '../shared/validator';
+import { journey } from './utils/journey';
 import { Icon, ItemArt, TagIcon } from './components/Art';
 import { BagGrid, type Preview } from './components/BagGrid';
 import { HelpSheet } from './components/HelpSheet';
@@ -199,6 +201,16 @@ const Game = ({
     return () => observer.disconnect();
   }, []);
 
+  /* ----- Devvit Journeys: progress for the Games tab and analytics ----- */
+  useEffect(() => {
+    journey.ready();
+  }, []);
+  const packed = state.placements.length;
+  useEffect(() => {
+    if (phase !== 'playing' || packed === 0) return;
+    journey.progress(packed / puzzle.items.length);
+  }, [phase, packed, puzzle.items.length]);
+
   /* ----- Timer ----- */
   useEffect(() => {
     if (phase !== 'playing' || !state.startedAt) return;
@@ -255,6 +267,7 @@ const Game = ({
       const elapsedMs = Date.now() - startedAt;
       setFinalMs(elapsedMs);
       setPhase('stamping');
+      journey.complete(elapsedMs);
       sfx.stamp();
       window.setTimeout(() => sfx.win(), 260);
       void submitSolve(placements, elapsedMs, moves);
@@ -548,11 +561,44 @@ const Game = ({
   }, [phase, sheet, rotateSelected, dispatch]);
 
   /* ----- Community actions ----- */
-  const share = async () => {
-    setShareState('busy');
+  /** Reddit asks the player once before the app may comment or join for them. */
+  const mayActAsUser = async (event: Event): Promise<boolean> => {
     try {
-      await postJson('/api/share');
+      return await canRunAsUser(event);
+    } catch (error) {
+      console.error('Could not ask to act as the user', error);
+      return false;
+    }
+  };
+
+  /**
+   * Right after the player allows the app, Reddit can take a few seconds to
+   * hand their token to the server, which then answers 403. Try again twice.
+   */
+  const postAsUser = async (path: string) => {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await postJson(path);
+      } catch (error) {
+        const consentPending =
+          error instanceof ApiFailure && error.status === 403 && attempt < 2;
+        if (!consentPending) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    }
+  };
+
+  const share = async (event: Event) => {
+    setShareState('busy');
+    if (!(await mayActAsUser(event))) {
+      setShareState('idle');
+      showToast('Allow Pakia Pakia! to comment for you, then share again');
+      return;
+    }
+    try {
+      await postAsUser('/api/share');
       setShareState('done');
+      journey.action('share');
       sfx.place();
       showToast('Your time is in the comments!');
     } catch (error) {
@@ -567,13 +613,38 @@ const Game = ({
     }
   };
 
-  const join = async () => {
+  /**
+   * Joining as the player needs a Reddit permission that is not always granted
+   * (playtest, consent declined). Then the subreddit page and its own Join button take over.
+   */
+  const joinOnSubredditPage = () => {
+    setJoinState('idle');
+    const name = context.subredditName;
+    if (!name) {
+      showToast('Could not join right now');
+      return;
+    }
+    showToast(`Tap Join on r/${name} to get the daily bag`);
+    navigateTo(`https://www.reddit.com/r/${name}/`);
+  };
+
+  const join = async (event: Event) => {
     setJoinState('busy');
+    if (!(await mayActAsUser(event))) {
+      joinOnSubredditPage();
+      return;
+    }
     try {
+      // No retry: Reddit refuses this one outright for now, so the fallback should be quick.
       await postJson('/api/subscribe');
       setJoinState('done');
+      journey.action('join');
       showToast(`Welcome to r/${context.subredditName ?? 'the bag'}!`);
     } catch (error) {
+      if (error instanceof ApiFailure && error.status === 403) {
+        joinOnSubredditPage();
+        return;
+      }
       setJoinState('idle');
       showToast(
         error instanceof ApiFailure ? error.message : 'Could not join right now'
@@ -585,6 +656,7 @@ const Game = ({
     setVoting(receiptId);
     try {
       const data = await postJson<VoteResponse>('/api/vote', { receiptId });
+      journey.action('vote');
       sfx.pick();
       setResult((current) =>
         current
@@ -878,8 +950,8 @@ const Game = ({
           shareState={shareState}
           joinState={joinState}
           voting={voting}
-          onShare={() => void share()}
-          onJoin={() => void join()}
+          onShare={(event) => void share(event)}
+          onJoin={(event) => void join(event)}
           onVote={(id) => void vote(id)}
           onWrite={() => setSheet('editor')}
           onLogin={() => showLoginPrompt()}

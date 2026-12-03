@@ -135,6 +135,7 @@ export const context: {
 };
 
 let postSeq = 0;
+const flairTemplates = new Map<string, { id: string; text: string }>();
 export const comments: {
   postId: string;
   text: string;
@@ -149,6 +150,18 @@ export const reddit = {
     console.log(`[local] post created: ${opts.title}`);
     return { id, url: `http://localhost:5173/game.html?post=${id}` };
   },
+  async getPostFlairTemplates(_subredditName: string) {
+    return [...flairTemplates.values()];
+  },
+  async createPostFlairTemplate(opts: { text: string }) {
+    const template = { id: `flair${flairTemplates.size + 1}`, text: opts.text };
+    flairTemplates.set(template.id, template);
+    return template;
+  },
+  async setPostFlair(opts: { postId: string; flairTemplateId?: string }) {
+    const text = flairTemplates.get(opts.flairTemplateId ?? '')?.text ?? '';
+    console.log(`[local] post flair on ${opts.postId}: ${text}`);
+  },
   async submitComment(opts: { id: string; text: string; runAs?: string }) {
     comments.push({
       postId: opts.id,
@@ -159,7 +172,10 @@ export const reddit = {
     console.log(
       `[local] comment by ${opts.runAs === 'USER' ? `u/${context.username}` : 'the app'}:\n${opts.text}\n`
     );
-    return { distinguish: async () => {} };
+    return {
+      id: `t1_local${comments.length}`,
+      distinguish: async () => {},
+    };
   },
   async setUserFlair(opts: { username: string; text?: string }) {
     console.log(`[local] flair for u/${opts.username}: ${opts.text}`);

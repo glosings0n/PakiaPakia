@@ -11,7 +11,9 @@ import tailwind from '@tailwindcss/vite';
 
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-type LocalApi = { handle: (req: IncomingMessage, res: ServerResponse) => Promise<void> };
+type LocalApi = {
+  handle: (req: IncomingMessage, res: ServerResponse) => Promise<void>;
+};
 
 const localApi = (): Plugin => ({
   name: 'pakia-local-api',
@@ -41,8 +43,18 @@ export default defineConfig({
   plugins: [react(), tailwind(), localApi()],
   resolve: {
     alias: [
-      { find: '@devvit/web/client', replacement: here('./tools/local/mockClient.ts') },
-      { find: '@devvit/web/server', replacement: here('./tools/local/mockServer.ts') },
+      {
+        find: '@devvit/web/client',
+        replacement: here('./tools/local/mockClient.ts'),
+      },
+      {
+        find: '@devvit/web/server',
+        replacement: here('./tools/local/mockServer.ts'),
+      },
+      {
+        find: '@devvit/analytics/client/reddit',
+        replacement: here('./tools/local/mockAnalytics.ts'),
+      },
     ],
   },
   server: { port: 5173, strictPort: false, host: 'localhost' },

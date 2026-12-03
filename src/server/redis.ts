@@ -17,6 +17,7 @@ import { footprints } from '../shared/reveal';
 /** All Redis keys in one place. Day keys are YYYY-MM-DD (UTC). */
 export const keys = {
   post: (postId: string) => `post:${postId}`,
+  shareThread: (postId: string) => `post:${postId}:thread`,
   dayPost: (day: string) => `day:${day}:post`,
   dayPuzzle: (day: string) => `day:${day}:puzzle`,
   opened: (day: string) => `opened:${day}`,
@@ -66,6 +67,21 @@ export const savePostData = async (
   data: DailyPostData
 ): Promise<void> => {
   await redis.set(keys.post(postId), JSON.stringify(data));
+};
+
+/** The app's pinned comment on a post: shared times are posted as replies to it. */
+export const getShareThread = async (
+  postId: string
+): Promise<`t1_${string}` | null> => {
+  const id = await redis.get(keys.shareThread(postId));
+  return id?.startsWith('t1_') ? (id as `t1_${string}`) : null;
+};
+
+export const setShareThread = async (
+  postId: string,
+  commentId: string
+): Promise<void> => {
+  await redis.set(keys.shareThread(postId), commentId);
 };
 
 export const getDayPuzzle = async (day: string): Promise<Puzzle | null> =>
