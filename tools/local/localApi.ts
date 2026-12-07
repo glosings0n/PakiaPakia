@@ -20,6 +20,7 @@ import { getOrChooseDayPuzzle } from '../../src/server/core/daily';
 import {
   addReceipt,
   castVote,
+  getDayPuzzle,
   getSolve,
   keys,
   recordSolve,
@@ -181,11 +182,15 @@ app.post('/__dev/solves', async (c) => {
   return c.json({ status: 'ok', added, distinctBags: all.length });
 });
 
-/** Simulates the 00:00 UTC rollover for today: elects the most voted receipt. */
+/**
+ * Simulates the 00:00 UTC rollover: elects the most voted receipt for today,
+ * or for `?day=` (open that day with `?day=` to play the winner).
+ */
 app.post('/__dev/elect', async (c) => {
-  const today = dayKey();
-  await redis.del(keys.dayPuzzle(today));
-  const { puzzle, elected } = await getOrChooseDayPuzzle(today);
+  const asked = c.req.query('day');
+  const target = asked && isDayKey(asked) ? asked : dayKey();
+  await redis.del(keys.dayPuzzle(target));
+  const { puzzle, elected } = await getOrChooseDayPuzzle(target);
   return c.json({
     status: 'ok',
     elected,
@@ -219,7 +224,7 @@ export const handle = async (
     context.postData = {
       day,
       number: dayNumber(day),
-      puzzle: houseReceiptFor(day),
+      puzzle: (await getDayPuzzle(day)) ?? houseReceiptFor(day),
     };
   } else {
     context.postId = 't3_local';
